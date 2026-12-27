@@ -1,9 +1,36 @@
 # 하네스가 덮어쓰는 파일이다. 레포별 설정은 .github/ai-workflows.json에 둔다.
 name: ai
 
+# watchdog이 'review #<PR> <리뷰어>'로 리뷰 작업을, 'resolve #<PR>'과 'fix #<PR>'로 반영 작업을 찾는다
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('{0} #{1} {2}', inputs.job, inputs.pr, inputs.reviewer) || github.event_name == 'issues' && format('issue #{0} {1}', github.event.issue.number, github.event.label.name) || github.event_name == 'pull_request_review' && format('review submitted #{0}', github.event.pull_request.number) || github.event_name == 'issue_comment' && format('comment #{0}', github.event.issue.number) || github.event_name == 'pull_request' && format('closed #{0}', github.event.pull_request.number) || 'watchdog' }}"
+
 on:
   issues:
     types: [labeled]
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+  # PR 쪽의 이 파일로 돌기 때문에 GitHub 기본 runner에서 요약만 한다
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 실행할 작업
+        type: choice
+        options: [review, start, resolve, fix, watchdog]
+        required: true
+      pr:
+        description: PR 번호(watchdog이면 비워 둔다)
+        type: string
+        default: ""
+      reviewer:
+        description: 리뷰어(review일 때만)
+        type: string
+        default: ""
+  schedule:
+    - cron: "*/10 * * * *"
 
 permissions: {}
 
@@ -17,6 +44,123 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/implement.yml@add/implement-workflow
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/implement.yml@fix/watchdog-timer
     with:
       issue: ${{ github.event.issue.number }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+  start-review:
+    if: >-
+      (github.event_name == 'pull_request_review' && github.event.review.user.login == vars.REVIEW_BOT_LOGIN) ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'start')
+    # 봇 이벤트와 watchdog이 함께 불러도 PR마다 하나씩 돌고, 늦은 쪽은 이미 시작한 체인을 보고 끝난다
+    concurrency:
+      group: start-review-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/start-review.yml@fix/watchdog-timer
+    with:
+      # dispatch 입력은 문자열이라 그대로 넘기면 메시지 없이 실패한다
+      pr: ${{ github.event.pull_request.number || fromJSON(inputs.pr) }}
+      reviewers: ${{ vars.AI_REVIEWERS }}
+
+  review:
+    if: github.event_name == 'workflow_dispatch' && inputs.job == 'review'
+    concurrency:
+      group: review-pr-${{ inputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: write
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/review.yml@fix/watchdog-timer
+    with:
+      pr: ${{ fromJSON(inputs.pr) }}
+      reviewer: ${{ inputs.reviewer }}
+      reviewers: ${{ vars.AI_REVIEWERS }}
+      bot: ${{ vars.REVIEW_BOT_LOGIN }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+  request-fix:
+    # 여기서는 대충 거르고, /fix만 적었는지와 권한은 스크립트가 확인한다
+    if: >-
+      github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/fix') && github.event.comment.user.login == github.event.issue.user.login
+    concurrency:
+      group: request-fix-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: write
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/request-fix.yml@fix/watchdog-timer
+    with:
+      pr: ${{ github.event.issue.number }}
+      comment: ${{ github.event.comment.id }}
+
+  resolve:
+    if: github.event_name == 'workflow_dispatch' && (inputs.job == 'resolve' || inputs.job == 'fix')
+    # review와 같은 그룹이라 한 PR의 리뷰와 반영이 동시에 돌지 않는다
+    concurrency:
+      group: review-pr-${{ inputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      # PC가 응답하지 않으면 watchdog을 부른다
+      actions: write
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: read
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/resolve.yml@fix/watchdog-timer
+    with:
+      pr: ${{ fromJSON(inputs.pr) }}
+      job: ${{ inputs.job }}
+      reviewers: ${{ vars.AI_REVIEWERS }}
+      bot: ${{ vars.REVIEW_BOT_LOGIN }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+  summarize:
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'ai-generated')
+    # 두 번 실행해도 늦은 쪽이 이미 올린 요약을 보고 끝난다
+    concurrency:
+      group: summarize-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/summarize.yml@fix/watchdog-timer
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      reviewers: ${{ vars.AI_REVIEWERS }}
+      bot: ${{ vars.REVIEW_BOT_LOGIN }}
+
+  watchdog:
+    # 예약 실행은 GitHub 사정으로 늦거나 빠질 수 있다. PC를 기다리는 작업과 사람도 부른다
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.job == 'watchdog')
+    concurrency:
+      group: watchdog
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: write
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/watchdog.yml@fix/watchdog-timer
+    with:
+      reviewers: ${{ vars.AI_REVIEWERS }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
