@@ -7,5 +7,8 @@ def average(scores):
 
 
 def highest(scores):
-    """점수 목록의 최고점."""
+    """점수 목록의 최고점.
+
+    목록이 비어 있으면 ValueError가 발생한다.
+    """
     return max(scores)
