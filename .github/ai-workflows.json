@@ -1,0 +1,5 @@
+{
+  "base_branch": "develop",
+  "checks": ["python3 -m unittest discover -s tests -t ."],
+  "toolchains": ["python"]
+}
