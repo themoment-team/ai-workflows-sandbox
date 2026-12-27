@@ -44,7 +44,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/implement.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/implement.yml@add/approved-packages
     with:
       issue: ${{ github.event.issue.number }}
     secrets:
@@ -63,7 +63,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/start-review.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/start-review.yml@add/approved-packages
     with:
       # dispatch 입력은 문자열이라 그대로 넘기면 메시지 없이 실패한다
       pr: ${{ github.event.pull_request.number || fromJSON(inputs.pr) }}
@@ -79,7 +79,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/review.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/review.yml@add/approved-packages
     with:
       pr: ${{ fromJSON(inputs.pr) }}
       reviewer: ${{ inputs.reviewer }}
@@ -101,7 +101,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/request-fix.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/request-fix.yml@add/approved-packages
     with:
       pr: ${{ github.event.issue.number }}
       comment: ${{ github.event.comment.id }}
@@ -119,7 +119,7 @@ jobs:
       issues: write
       pull-requests: write
       statuses: read
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/resolve.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/resolve.yml@add/approved-packages
     with:
       pr: ${{ fromJSON(inputs.pr) }}
       job: ${{ inputs.job }}
@@ -141,7 +141,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/summarize.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/summarize.yml@add/approved-packages
     with:
       pr: ${{ github.event.pull_request.number }}
       reviewers: ${{ vars.AI_REVIEWERS }}
@@ -158,7 +158,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-    uses: themoment-team/themoment-ai-workflows/.github/workflows/watchdog.yml@add/risk-and-notify
+    uses: themoment-team/themoment-ai-workflows/.github/workflows/watchdog.yml@add/approved-packages
     with:
       reviewers: ${{ vars.AI_REVIEWERS }}
     secrets:
