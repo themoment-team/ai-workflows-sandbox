@@ -21,6 +21,9 @@ class PassedTest(unittest.TestCase):
     def test_custom_minimum(self):
         self.assertIs(passed([60, 80], minimum=75), False)
 
+    def test_custom_minimum_at_boundary(self):
+        self.assertIs(passed([60, 80], minimum=70), True)
+
     def test_empty_scores(self):
         self.assertIs(passed([]), False)
 
