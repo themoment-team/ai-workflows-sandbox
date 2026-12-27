@@ -10,4 +10,7 @@ def average(scores):
 
 def median(scores):
     """점수 목록의 중앙값. 점수가 없으면 ValueError를 낸다."""
-    return statistics.median(scores)
+    try:
+        return statistics.median(scores)
+    except statistics.StatisticsError as exc:
+        raise ValueError("점수가 비어 있습니다") from exc
