@@ -3,4 +3,7 @@
 
 def average(scores):
     """점수 목록의 평균."""
-    return sum(scores) / len(scores)
+    count = len(scores)
+    if count == 0:
+        return 0
+    return sum(scores) / count
